@@ -4,3 +4,6 @@
 *.tfvars
 .terraform/
 .terraform.lock.hcl
+*.tmp/
+tmp/
+.ansible/

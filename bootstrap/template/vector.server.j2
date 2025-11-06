@@ -1,0 +1,15 @@
+sources:
+  nginx_logs:
+    type: file
+    include:
+      {{ journal_files | to_json }}
+    read_from: end
+
+sinks:
+  clickhouse:
+    type: clickhouse
+    inputs:
+      - nginx_logs
+    endpoint: {{ clickhouse_endpoint }}
+    database: {{ clickhouse_database }}
+    table: {{ clickhouse_table }}

@@ -1,0 +1,47 @@
+---
+clickhouse_arch: "_amd64"
+clickhouse_platform: "deb"
+clickhouse_version: "25.9.3.48"
+clickhouse_packages:
+  - clickhouse-common-static
+  - clickhouse-client
+  - clickhouse-server
+
+  
+# Version of Vector to install
+vector_version: "25.9.3.48"
+
+# Переменные для journald source
+journal_units:
+  - "docker.service"
+  - "ssh.service"
+  - "systemd-logind.service"
+
+# Переменные для journald source
+journal_files:
+  - "/var/log/auth.log"
+
+# Переменные для ClickHouse sink
+clickhouse_endpoint: "http://clickhouse:8123" #
+clickhouse_database: "logs"
+clickhouse_table: "logs_raw"
+clickhouse_compression: "gzip"
+  
+clickhouse_commands:
+  create_db: >
+    clickhouse-client 
+      --host={{ ansible_default_ipv4.address | default('0.0.0.0') }} 
+      -q 'CREATE DATABASE IF NOT EXISTS {{ clickhouse_database }};'
+  create_table: >
+    clickhouse-client 
+      --host={{ ansible_default_ipv4.address | default('0.0.0.0') }} 
+      --database={{ clickhouse_database }} 
+      -q 'CREATE TABLE IF NOT EXISTS {{ clickhouse_table }} 
+      ( ts DateTime64(3) DEFAULT now(), 
+      message String, 
+      level Nullable(String), 
+      host Nullable(String), 
+      service Nullable(String), 
+      raw_event String ) 
+      ENGINE = MergeTree() PARTITION BY toYYYYMM(ts) ORDER BY (ts);'
+      

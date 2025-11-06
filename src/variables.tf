@@ -27,7 +27,7 @@ variable "vpc_name" {
   description = "VPC network name"
 }
 
-variable "vpc_web_name" {
+variable "vpc_sub_name" {
   type        = string
   default     = "sub-platform-web"
   description = "VPC subnet name"
@@ -41,6 +41,11 @@ variable "vms_ssh_root_key" {
   description = "ssh-keygen -t ed25519"
 }
 
+variable "nat_enable" {
+  type        = bool
+  default     = true
+  description = "NAT enable for subnet"
+}
 
 ###vm vars
 
@@ -50,25 +55,27 @@ variable "project" {
   description = "Project name"
 }
 
-variable "vm_web_platform_id" {
+variable "vm_platform_id" {
   type        = string
   default     = "standard-v1"
   description = "https://yandex.cloud/ru/docs/compute/concepts/vm-platforms"
 }
 
-variable "vm_web_image_family" {
+variable "vm_image_family" {
   type        = string
   default     = "ubuntu-2004-lts"
   description = "https://cloud.yandex.ru/docs/compute/concepts/images"
 }
 
-variable "vm_web_resources" {
-  type = map(number)
-  default = {
-    cores         = 2
-    memory        = 1
-    core_fraction = 5
-  }
-  description = "https://yandex.cloud/ru/docs/data-proc/operations/cluster-create"
-
+#**********************************************#
+variable "vms" {
+  type = list(object({  
+    vm_name = string, cpu = number, ram = number, disk_volume = number, core_fraction = number, serial-port-enable = bool, nat_enable = bool}))
+  default = [
+    { vm_name = "clickhouse", cpu = "2", ram = "2", disk_volume = "10", core_fraction = "100", serial-port-enable = true, nat_enable = false  },
+    { vm_name = "vector", cpu = "2", ram = "1", disk_volume = "15", core_fraction = "20", serial-port-enable = true, nat_enable = false  },
+    { vm_name = "lighthouse", cpu = "2", ram = "1", disk_volume = "15", core_fraction = "20", serial-port-enable = true, nat_enable = false  },
+    { vm_name = "jumphost", cpu = "2", ram = "1", disk_volume = "10", core_fraction = "5", serial-port-enable = true, nat_enable = true  }
+  ]
+  description = "List of VMs"
 }

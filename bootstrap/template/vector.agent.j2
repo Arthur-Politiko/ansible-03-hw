@@ -1,0 +1,12 @@
+sources:
+  journal:
+    type: journald
+    # vector_agent_journal_units должен быть списком, например: ["docker.service"]
+    include_units: {{ vector_agent_journal_units | to_json }}
+
+sinks:
+  to_central:
+    type: vector
+    inputs:
+      - journal
+    address: {{ vector_agent_central_address }}

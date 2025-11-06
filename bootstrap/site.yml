@@ -1,0 +1,209 @@
+---
+- name: Clickhouse
+  hosts: clickhouse
+  handlers:
+    - name: Clickhouse | Restart service
+      become: true
+      ansible.builtin.service:
+        name: clickhouse-server
+        state: restarted
+  tasks:
+    - name: Clickhouse | Update apt cache
+      become: true
+      ansible.builtin.apt:
+        update_cache: true
+      tags: ["clickhouse", "clickhouse.install"]
+
+    - name: Clickhouse | Get distrib
+      become: true
+      ansible.builtin.get_url:
+        url: "https://packages.clickhouse.com/deb/pool/main/c/clickhouse/{{ item }}_{{ clickhouse_version }}{{ clickhouse_arch }}.deb"
+        dest: "/tmp/{{ item }}-{{ clickhouse_version }}.deb"
+        mode: '0644'
+      with_items: "{{ clickhouse_packages }}"
+      tags: ["clickhouse", "clickhouse.install"]
+
+    - name: Clickhouse | Install packages
+      become: true
+      ansible.builtin.apt:
+        deb: "/tmp/{{ item }}-{{ clickhouse_version }}.deb"
+        state: present
+      with_items: "{{ clickhouse_packages }}"
+      tags: ["clickhouse", "clickhouse.install"]
+
+    - name: Clickhouse | Make config listen on internal IP
+      become: true
+      ansible.builtin.template:
+        src: "template/clickhouse.server.j2"
+        dest: "/etc/clickhouse-server/config.d/01-config.xml"
+      # owner: root
+      # group: root
+      # mode: '0644'
+      notify: "Clickhouse | Restart service"
+      tags: ["clickhouse", "clickhouse.config"]
+
+    # - name: Clickhouse | Start manually
+    #   become: true
+    #   ansible.builtin.shell:
+    #     cmd: |
+    #       clickhouse server --daemon
+    #     creates: /var/run/clickhouse-server/clickhouse-server.pid
+
+    - name: Clickhouse | Start service
+      become: true
+      ansible.builtin.service:
+        name: clickhouse-server
+        state: started
+        # enabled: yes
+      register: clickhouse_status
+      tags: ["clickhouse", "clickhouse.service"]
+
+    # notification moved to handler triggered by template change
+
+    - name: Clickhouse | Create database
+      become: true
+      ansible.builtin.command: "{{ clickhouse_commands.create_db }}"
+      register: create_db
+      failed_when: create_db.rc != 0 and create_db.rc != 82
+      changed_when: create_db.rc == 0
+      tags: ["clickhouse", "clickhouse.db"]
+
+    - name: Clickhouse | Create table
+      become: true
+      ansible.builtin.command: "{{ clickhouse_commands.create_table }}"
+      register: create_table
+      failed_when: create_table.rc != 0 and create_table.rc != 57
+      changed_when: create_table.rc == 0
+      tags: ["clickhouse", "clickhouse.db"]
+# ************************************************************************************************
+
+- name: Vector
+  hosts: vector
+  handlers:
+    - name: Vector | Restart service
+      become: true
+      ansible.builtin.service:
+        name: vector
+        state: restarted
+  # handlers:
+  #   - name: Vector | Restart service
+  #     become: true
+  #     ansible.builtin.service:
+  #       name: vector
+  #       state: restarted
+  tasks:
+    - name: Vector | Download repo file
+      become: true
+      ansible.builtin.get_url:
+        url: "https://packages.timber.io/vector/0.49.X/vector_0.49.0-1_amd64.deb"
+        dest: "/tmp/vector.deb"
+        mode: '0644'
+      tags: ["vector", "vector.install"]
+
+    - name: Vector | Install repo file
+      become: true
+      ansible.builtin.apt:
+        deb: "/tmp/vector.deb"
+        # selection: install
+      tags: ["vector", "vector.install"]
+
+    - name: Vector | Configure vector to send logs to clickhouse
+      become: true
+      ansible.builtin.template:
+        src: "template/vector.server.j2"
+        dest: "/etc/vector/vector.yaml"
+      # owner: root
+      # group: root
+      # mode: '0644'
+      notify: "Vector | Restart service"
+      tags: ["vector", "vector.config"]
+
+    - name: Vector | Start service
+      become: true
+      ansible.builtin.service:
+        name: vector
+        state: started
+        enabled: true
+      register: vector_status
+      tags: ["vector", "vector.service"]
+
+    # notification moved to handler triggered by template change
+
+
+# ****************************************************************************************
+
+- name: Lighthouse
+  hosts: clickhouse
+  handlers:
+    - name: Lighthouse | Restart nginx
+      become: true
+      ansible.builtin.service:
+        name: nginx
+        state: restarted
+  tasks:
+    - name: Lighthouse | Install nginx
+      become: true
+      ansible.builtin.apt:
+        name: nginx
+        state: present
+      tags: ["lighthouse", "lighthouse.install"]
+
+    - name: Lighthouse | Configure nginx to serve static files
+      become: true
+      ansible.builtin.template:
+        src: "template/nginx.lighthouse.j2"
+        dest: "/etc/nginx/sites-available/default"
+      # owner: root
+      # group: root
+      # mode: '0644'
+      tags: ["lighthouse", "lighthouse.config"]
+
+    - name: Lighthouse | Ensure nginx is started
+      become: true
+      ansible.builtin.service:
+        name: nginx
+        state: started
+        enabled: true
+      tags: ["lighthouse", "lighthouse.service"]
+
+    - name: Lighthouse | Notify that nginx is running
+      ansible.builtin.debug:
+        msg: "Nginx service is running on Lighthouse"
+      tags: ["lighthouse", "lighthouse.service"]
+
+    # - name: Lighthouse | Remove old lighthouse directory
+    #   become: true
+    #   ansible.builtin.file:
+    #     path: /var/www/lighthouse
+    #     state: absent
+    #   tags: ["lighthouse", "lighthouse.deploy"]
+
+    - name: Lighthouse | Download from github
+      become: true
+      become_user: www-data
+      ansible.builtin.git:
+        repo: "https://github.com/VKCOM/lighthouse.git"
+        version: "master"
+        dest: "/var/www/lighthouse"
+      tags: ["lighthouse", "lighthouse.deploy"]
+      when: not ansible_check_mode
+
+    - name: Lighthouse | Set permissions
+      become: true
+      ansible.builtin.file:
+        path: "/var/www/lighthouse"
+        state: directory
+        recurse: true
+        owner: www-data
+        group: www-data
+        mode: '0755'
+      notify: "Lighthouse | Restart nginx"
+      tags: ["lighthouse", "lighthouse.deploy"]
+
+    # - name: Lighthouse | Ensure nginx is restarted
+    #   become: true
+    #   ansible.builtin.service:
+    #     name: nginx
+    #     state: restarted
+    #     enabled: true
+    #   tags: ["lighthouse", "lighthouse.deploy"]
